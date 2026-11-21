@@ -28,7 +28,7 @@ try:
         save_normalizer_artifact,
     )
     from .models import build_diffusion_world_model
-    from .utils import ModelObjectCallback, PlanningEvalCallback
+    from .utils import ModelObjectCallback, PlanningEvalCallback, default_device
 except ImportError:
     from data import (
         Compose,
@@ -39,7 +39,7 @@ except ImportError:
         save_normalizer_artifact,
     )
     from models import build_diffusion_world_model
-    from utils import ModelObjectCallback, PlanningEvalCallback
+    from utils import ModelObjectCallback, PlanningEvalCallback, default_device
 
 
 class DiffusionWorldModelLightningModule(pl.LightningModule):
@@ -216,7 +216,7 @@ def train_from_config(cfg: DictConfig) -> DiffusionWorldModelLightningModule:
     if int(loader_cfg.get('num_workers', 0)) == 0:
         loader_cfg.pop('persistent_workers', None)
         loader_cfg.pop('prefetch_factor', None)
-    if not torch.cuda.is_available():
+    if default_device() != 'cuda':
         loader_cfg['pin_memory'] = False
 
     rnd_gen = torch.Generator().manual_seed(int(cfg.seed))
@@ -272,8 +272,8 @@ def train_from_config(cfg: DictConfig) -> DiffusionWorldModelLightningModule:
         )
 
     trainer_cfg = OmegaConf.to_container(cfg.trainer, resolve=True)
-    if not torch.cuda.is_available():
-        trainer_cfg['accelerator'] = 'cpu'
+    if default_device() != 'cuda':
+        trainer_cfg['accelerator'] = default_device()  # 'mps' or 'cpu'
         trainer_cfg['devices'] = 1
         trainer_cfg['precision'] = '32-true'
 

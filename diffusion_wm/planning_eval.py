@@ -24,18 +24,14 @@ try:
         NORMALIZER_ARTIFACT_FILENAME,
         load_normalizer_artifact,
     )
-    from .utils import resolve_model_checkpoint_path
+    from .utils import resolve_device, resolve_model_checkpoint_path
 except ImportError:
     from data import (
         IMAGENET_STATS,
         NORMALIZER_ARTIFACT_FILENAME,
         load_normalizer_artifact,
     )
-    from utils import resolve_model_checkpoint_path
-
-
-def _default_device() -> str:
-    return 'cuda' if torch.cuda.is_available() else 'cpu'
+    from utils import resolve_device, resolve_model_checkpoint_path
 
 
 def img_transform(cfg):
@@ -232,9 +228,7 @@ def _apply_model_overrides(model, cfg: DictConfig) -> None:
 
 def load_model(cfg: DictConfig, model=None):
     """Load `cfg.policy` or extract the `Costable` model and place on target device."""
-    target_dev = str(cfg.solver.get('device', _default_device()))
-    if target_dev.startswith('cuda') and not torch.cuda.is_available():
-        target_dev = 'cpu'
+    target_dev = resolve_device(cfg.solver.get('device', None))
 
     if model is None:
         model = swm.policy.AutoCostModel(cfg.policy, cfg.get('cache_dir'))
@@ -274,8 +268,7 @@ def _build_policy_plan_config(cfg: DictConfig) -> swm.PlanConfig:
 
 def build_solver(cfg: DictConfig, model):
     solver_cfg = OmegaConf.create(OmegaConf.to_container(cfg.solver, resolve=True))
-    if str(solver_cfg.get('device', 'cuda')).startswith('cuda') and not torch.cuda.is_available():
-        solver_cfg.device = 'cpu'
+    solver_cfg.device = resolve_device(solver_cfg.get('device', None))
     return hydra.utils.instantiate(solver_cfg, model=model)
 
 

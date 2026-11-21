@@ -31,7 +31,7 @@ try:
         load_eval_config,
         seed_solver_for_offset,
     )
-    from .utils import resolve_model_checkpoint_path
+    from .utils import default_device, resolve_model_checkpoint_path
 except ImportError:
     from planning_eval import (
         _apply_model_overrides,
@@ -45,7 +45,7 @@ except ImportError:
         load_eval_config,
         seed_solver_for_offset,
     )
-    from utils import resolve_model_checkpoint_path
+    from utils import default_device, resolve_model_checkpoint_path
 
 
 def _tensor_01_to_uint8(t: torch.Tensor) -> np.ndarray:
@@ -574,7 +574,7 @@ def generate_presentation_report(
         if p_eval is not None:
             generated.append(p_eval)
 
-    device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    device = default_device()
     model = swm.policy.AutoCostModel(str(ckpt_path), cache_dir).to(device).eval()
     _apply_model_overrides(model, cfg)
     process = _build_eval_process_from_policy_normalizer(cfg, model=model)

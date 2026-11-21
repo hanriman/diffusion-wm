@@ -30,7 +30,7 @@ try:
         load_eval_config,
         seed_solver_for_offset,
     )
-    from .utils import resolve_model_checkpoint_path
+    from .utils import default_device, resolve_model_checkpoint_path
     from .visualize import _tensor_01_to_uint8
 except ImportError:
     from planning_eval import (
@@ -45,7 +45,7 @@ except ImportError:
         load_eval_config,
         seed_solver_for_offset,
     )
-    from utils import resolve_model_checkpoint_path
+    from utils import default_device, resolve_model_checkpoint_path
     from visualize import _tensor_01_to_uint8
 
 
@@ -786,7 +786,7 @@ def write_interactive_demo_html(
         seed=seed,
     )
 
-    device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    device = default_device()
     model = swm.policy.AutoCostModel(str(ckpt_path), cache_dir).to(device).eval()
     _apply_model_overrides(model, cfg)
     process = _build_eval_process_from_policy_normalizer(cfg, model=model)
@@ -856,7 +856,7 @@ def launch_live_demo(
     if cache_dir is not None:
         cfg.cache_dir = str(cache_dir)
 
-    device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    device = default_device()
     model = swm.policy.AutoCostModel(str(ckpt_path), cache_dir).to(device).eval()
     _apply_model_overrides(model, cfg)
     process = _build_eval_process_from_policy_normalizer(cfg, model=model)
@@ -969,7 +969,7 @@ def serve_live_worker(
         cfg.cache_dir = str(cache_dir)
     apply_eval_cli_overrides(cfg, img_size=img_size, horizon=horizon)
 
-    device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    device = default_device()
     model = swm.policy.AutoCostModel(str(ckpt_path), cache_dir).to(device).eval()
     _apply_model_overrides(model, cfg)
     process = _build_eval_process_from_policy_normalizer(cfg, model=model)

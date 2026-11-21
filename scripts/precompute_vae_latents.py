@@ -29,7 +29,9 @@ def precompute_vae_latents(
         raise FileNotFoundError(f'HDF5 file not found: {path}')
 
     if device is None:
-        device = 'cuda' if torch.cuda.is_available() else 'cpu'
+        from diffusion_wm.utils import default_device
+
+        device = default_device()
 
     vae = SDVAEWrapper(
         pretrained_model_name_or_path=model_name,

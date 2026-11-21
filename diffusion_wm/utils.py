@@ -12,6 +12,28 @@ from omegaconf import OmegaConf
 logger = logging.getLogger(__name__)
 
 
+def default_device() -> str:
+    """Best available accelerator: cuda -> mps -> cpu."""
+    if torch.cuda.is_available():
+        return 'cuda'
+    mps = getattr(torch.backends, 'mps', None)
+    if mps is not None and mps.is_available():
+        return 'mps'
+    return 'cpu'
+
+
+def resolve_device(requested: str | None = None) -> str:
+    """Return `requested` if usable, else fall back to `default_device()`."""
+    if not requested:
+        return default_device()
+    requested = str(requested)
+    if requested.startswith('cuda') and not torch.cuda.is_available():
+        return default_device()
+    if requested.startswith('mps') and default_device() != 'mps':
+        return default_device()
+    return requested
+
+
 def resolve_model_checkpoint_path(
     run_name: str | Path, cache_dir: str | Path | None = None
 ) -> Path:
