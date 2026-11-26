@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import json
 from pathlib import Path
 
 import numpy as np
@@ -200,6 +201,61 @@ def test_dreams_and_rollout_visuals_pusht(tmp_path: Path):
     assert (ep1_out / 'rollout_ep1.gif').exists()
     assert not (ep1_out / 'rollout_ep0.gif').exists()
     assert len(ep1_paths) == 2
+
+    # Per-episode outcomes are recorded, and skip_existing avoids re-running done episodes
+    results = json.loads((ep1_out / 'rollout_results.json').read_text())
+    assert set(results) == {'1'} and set(results['1']) == {'solved', 'steps', 'seconds'}
+    gif_mtime = (ep1_out / 'rollout_ep1.gif').stat().st_mtime_ns
+    skipped = record_closed_loop_rollouts(
+        eval_cfg_2, model, process, ep1_out, episodes=[1], max_steps=3, skip_existing=True
+    )
+    assert skipped == []
+    assert (ep1_out / 'rollout_ep1.gif').stat().st_mtime_ns == gif_mtime
+    both = record_closed_loop_rollouts(
+        eval_cfg_2, model, process, ep1_out, episodes=[0, 1], max_steps=3, skip_existing=True
+    )
+    assert (ep1_out / 'rollout_ep0.gif').exists() and len(both) == 2
+    assert set(json.loads((ep1_out / 'rollout_results.json').read_text())) == {'0', '1'}
+
+
+def test_generate_presentation_report_all_episodes(tmp_path: Path, monkeypatch):
+    from diffusion_wm.visualize import generate_presentation_report
+
+    trajs_path = tmp_path / 'trajs.pt'
+    torch.save({'data': [{}, {}, {}]}, trajs_path)
+    cfg = OmegaConf.create(
+        {
+            'policy': str(tmp_path / 'm.ckpt'),
+            'load_eval_trajs_path': str(trajs_path),
+            'eval': {'num_eval': 2, 'img_size': 64},
+            'solver': {'device': 'cpu'},
+        }
+    )
+    seen_dreams, seen_rollouts = [], []
+    monkeypatch.setattr('diffusion_wm.visualize.resolve_model_checkpoint_path', lambda p, _c=None: Path(p))
+    monkeypatch.setattr('diffusion_wm.visualize.load_eval_config', lambda **_kw: cfg)
+    monkeypatch.setattr('diffusion_wm.visualize.apply_eval_cli_overrides', lambda *_a, **_kw: None)
+    monkeypatch.setattr('diffusion_wm.visualize._apply_model_overrides', lambda *_a, **_kw: None)
+    monkeypatch.setattr('diffusion_wm.visualize._build_eval_process_from_policy_normalizer', lambda *_a, **_kw: {})
+    monkeypatch.setattr('diffusion_wm.visualize.swm.policy.AutoCostModel', lambda *_a, **_kw: torch.nn.Linear(1, 1))
+    monkeypatch.setattr(
+        'diffusion_wm.visualize.visualize_world_model_dreams',
+        lambda _cfg, _m, _p, _out, episode_idx=0: seen_dreams.append(episode_idx) or (tmp_path / f'd{episode_idx}.png'),
+    )
+    monkeypatch.setattr(
+        'diffusion_wm.visualize.record_closed_loop_rollouts',
+        lambda _cfg, _m, _p, _out, **kw: seen_rollouts.extend(kw.get('episodes') or []) or [],
+    )
+
+    generate_presentation_report(
+        eval_config_name='pusht_gd',
+        policy_path=tmp_path / 'm.ckpt',
+        run_dir=tmp_path,
+        out_dir=tmp_path / 'out',
+        all_episodes=True,
+    )
+    assert seen_dreams == [0, 1]
+    assert seen_rollouts == [0, 1]
 
 
 def test_ode_history_and_interactive_demo_html(tmp_path: Path):

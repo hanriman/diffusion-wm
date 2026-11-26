@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
+import time
 from pathlib import Path
 
 import imageio.v2 as imageio
@@ -402,8 +404,13 @@ def record_closed_loop_rollouts(
     num_episodes: int = 2,
     episodes: list[int] | None = None,
     max_steps: int | None = None,
+    skip_existing: bool = False,
 ) -> list[Path]:
-    """Run closed-loop MPC episodes and save side-by-side GIFs and storyboards."""
+    """Run closed-loop MPC episodes and save side-by-side GIFs and storyboards.
+
+    Per-episode outcomes are merged into ``rollout_results.json`` (``solved``,
+    ``steps``). With ``skip_existing`` an episode whose GIF already exists is not re-run.
+    """
     load_path = cfg.get('load_eval_trajs_path', None)
     if not load_path:
         return []
@@ -463,7 +470,19 @@ def record_closed_loop_rollouts(
     callables = OmegaConf.to_container(cfg_local.eval.get('callables'), resolve=True)
     ep_idx_all = payload.get('episodes_idx', list(range(len(payload['data']))))
 
-    for ep_i in target_eps:
+    results_path = out_path / 'rollout_results.json'
+    results: dict = {}
+    if results_path.exists():
+        try:
+            results = json.loads(results_path.read_text())
+        except (OSError, ValueError):
+            results = {}
+
+    for n_done, ep_i in enumerate(target_eps, start=1):
+        if skip_existing and (out_path / f'rollout_ep{ep_i}.gif').exists():
+            print(f'[ep {ep_i}] ({n_done}/{len(target_eps)}) skipped, GIF exists')
+            continue
+        t_ep = time.monotonic()
         seed_solver_for_offset(gens, ep_i)
         latest_imagined['rgb'] = None
         single_chunk = {
@@ -522,6 +541,19 @@ def record_closed_loop_rollouts(
             plt.close(fig)
             saved_paths.append(sb_path)
 
+        results[str(ep_i)] = {
+            'solved': bool(step_counter['done']),
+            'steps': int(step_counter['t']),
+            'seconds': round(time.monotonic() - t_ep, 1),
+        }
+        results_path.write_text(json.dumps(results, indent=2, sort_keys=True))
+        print(
+            f'[ep {ep_i}] ({n_done}/{len(target_eps)}) '
+            f'solved={results[str(ep_i)]["solved"]} '
+            f'steps={results[str(ep_i)]["steps"]} '
+            f'{results[str(ep_i)]["seconds"]}s'
+        )
+
     return saved_paths
 
 
@@ -542,6 +574,8 @@ def generate_presentation_report(
     horizon: int | None = None,
     proprio_cost_weight: float | None = None,
     seed: int | None = None,
+    skip_existing: bool = False,
+    all_episodes: bool = False,
 ) -> list[Path]:
     """Generate all training, dream, evaluation summary, and rollout visuals."""
     ckpt_path = resolve_model_checkpoint_path(policy_path, cache_dir)
@@ -579,6 +613,15 @@ def generate_presentation_report(
     _apply_model_overrides(model, cfg)
     process = _build_eval_process_from_policy_normalizer(cfg, model=model)
 
+    if all_episodes and episodes is None:
+        trajs_file = _resolve_existing_path(cfg.load_eval_trajs_path)
+        n_total = len(
+            torch.load(trajs_file, map_location='cpu', weights_only=False)['data']
+        )
+        # The eval benchmark only uses the first `eval.num_eval` tasks of the file.
+        n_total = min(n_total, int(cfg.eval.get('num_eval', n_total)))
+        episodes = list(range(n_total))
+
     dream_eps = (
         episodes
         if episodes is not None
@@ -601,6 +644,7 @@ def generate_presentation_report(
                 num_episodes=num_rollout_videos,
                 episodes=episodes,
                 max_steps=max_rollout_steps,
+                skip_existing=skip_existing,
             )
         )
 
@@ -626,6 +670,8 @@ def main() -> None:
     parser.add_argument('--horizon', type=int, default=None)
     parser.add_argument('--proprio-cost-weight', type=float, default=None)
     parser.add_argument('--seed', type=int, default=None)
+    parser.add_argument('--skip-existing', action='store_true')
+    parser.add_argument('--all-episodes', action='store_true')
     args = parser.parse_args()
 
     paths = generate_presentation_report(
@@ -644,6 +690,8 @@ def main() -> None:
         horizon=args.horizon,
         proprio_cost_weight=args.proprio_cost_weight,
         seed=args.seed,
+        skip_existing=args.skip_existing,
+        all_episodes=args.all_episodes,
     )
     for p in paths:
         print('Generated:', p)

@@ -179,3 +179,11 @@ class Solver(Protocol):
             Dictionary containing optimized actions and other solver-specific info.
         """
         ...
+
+
+def to_device(t: torch.Tensor, device: str | torch.device) -> torch.Tensor:
+    """Move ``t`` to ``device``; MPS has no float64, so downcast to float32 there."""
+    device = torch.device(device)
+    if device.type == 'mps' and t.dtype == torch.float64:
+        t = t.float()
+    return t.to(device)

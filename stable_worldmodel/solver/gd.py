@@ -7,7 +7,7 @@ import gymnasium as gym
 import numpy as np
 import torch
 
-from .solver import Costable, get_planning_horizon
+from .solver import Costable, get_planning_horizon, to_device
 
 
 class GradientSolver(torch.nn.Module):
@@ -114,7 +114,7 @@ class GradientSolver(torch.nn.Module):
 
         for k, v in info_dict.items():
             if torch.is_tensor(v):
-                v_batch = v[start_idx:end_idx].to(self.device)
+                v_batch = to_device(v[start_idx:end_idx], self.device)
                 v_batch = v_batch.unsqueeze(1).expand(
                     current_bs, num_samples, *v_batch.shape[1:]
                 )
@@ -145,7 +145,7 @@ class GradientSolver(torch.nn.Module):
     @torch.inference_mode()
     def _rollout_final_actions(self, info_dict: dict, actions: torch.Tensor) -> dict:
         """Roll out the model once with optimized actions and return predictions."""
-        action_candidates = actions.to(self.device).unsqueeze(1)
+        action_candidates = to_device(actions, self.device).unsqueeze(1)
         info_dict = self._expand_info_dict_for_samples(
             info_dict, start_idx=0, end_idx=self.n_envs, num_samples=1
         )
@@ -176,7 +176,7 @@ class GradientSolver(torch.nn.Module):
 
         assert queue.ndim == 2
 
-        queue = queue.detach().to(self.device)
+        queue = to_device(queue.detach(), self.device)
         mean = queue.mean(dim=0)
         std = queue.std(dim=0, unbiased=False).clamp_min(1e-4)
 
@@ -200,15 +200,15 @@ class GradientSolver(torch.nn.Module):
             queue = getattr(self.model, 'get_latent_action_queue', lambda: None)()
             if torch.is_tensor(queue) and queue.numel() > 0:
                 assert queue.ndim == 2
-                queue = queue.detach().to(self.device)
+                queue = to_device(queue.detach(), self.device)
                 lower = torch.quantile(queue, 0.02, dim=0)
                 upper = torch.quantile(queue, 0.98, dim=0)
 
         env_bounds = getattr(self, '_action_bounds', None)
         if env_bounds is not None:
             env_low, env_high = (
-                env_bounds[0].to(self.device),
-                env_bounds[1].to(self.device),
+                to_device(env_bounds[0], self.device),
+                to_device(env_bounds[1], self.device),
             )
             if env_low.numel() == self.action_dim:
                 lower = env_low if lower is None else torch.maximum(lower, env_low)
@@ -266,7 +266,7 @@ class GradientSolver(torch.nn.Module):
                 self._n_envs, planning_horizon, -1
             ).clone()
         else:
-            actions = actions.to(self.device)
+            actions = to_device(actions, self.device)
             if actions.shape[1] < planning_horizon:
                 remaining = planning_horizon - actions.shape[1]
                 new_actions = base_mean.view(1, 1, -1).expand(

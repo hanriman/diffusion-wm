@@ -16,6 +16,7 @@ from omegaconf import OmegaConf
 from PIL import Image, ImageDraw
 
 import stable_worldmodel as swm
+from stable_worldmodel.solver.solver import to_device
 
 try:
     from .planning_eval import (
@@ -382,10 +383,10 @@ def record_closed_loop_demo(
 
         def _hooked_solve(info_dict, *args, **kwargs):
             out = orig_solve(info_dict, *args, **kwargs)
-            best_act = out['actions'][:1].to(device)  # (1, H, act_block*2)
+            best_act = to_device(out['actions'][:1], device)  # (1, H, act_block*2)
             with torch.no_grad():
                 _info = {
-                    k: v[:1].to(device)
+                    k: to_device(v[:1], device)
                     for k, v in info_dict.items()
                     if torch.is_tensor(v)
                 }

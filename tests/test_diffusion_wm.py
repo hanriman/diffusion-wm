@@ -610,3 +610,14 @@ def test_model_object_callback_epoch_interval_zero(tmp_path):
     cb.on_train_end(trainer, pl_mod)
     assert not (tmp_path / 'pusht_dwm_epoch_2_object.ckpt').exists()
     assert (tmp_path / 'pusht_dwm_object.ckpt').exists()
+
+
+def test_solver_to_device_downcasts_float64_only_on_mps():
+    from stable_worldmodel.solver.solver import to_device
+
+    x64 = torch.ones(3, dtype=torch.float64)
+    assert to_device(x64, 'cpu').dtype == torch.float64  # CPU keeps float64
+    if torch.backends.mps.is_available():
+        out = to_device(x64, 'mps')
+        assert out.device.type == 'mps' and out.dtype == torch.float32
+        assert to_device(torch.ones(2, dtype=torch.int64), 'mps').dtype == torch.int64
